@@ -48,6 +48,47 @@ function normalize(s) {
     .replace(/ى/g, "ي").replace(/ؤ/g, "و").replace(/ئ/g, "ي").toLowerCase().trim();
 }
 function allRecipes() { return state.custom.concat(RECIPES); }
+
+// مكدس تنقّل: الرجوع يرجع خطوة خطوة (وصفة ← نفس القسم بنفس موضع التمرير ← الرئيسية)
+const navStack = [];
+function snapshot() {
+  return {
+    view: state.view, cat: state.cat, method: state.method, query: state.query,
+    selectedId: state.selectedId, visibleCount: state.visibleCount,
+    scrollY: window.scrollY || 0
+  };
+}
+function pushNav() {
+  navStack.push(snapshot());
+  try { history.pushState({ wsft: navStack.length }, ""); } catch (e) {}
+}
+function restoreNav(snap) {
+  stopTimer();
+  state.view = snap.view; state.cat = snap.cat; state.method = snap.method;
+  state.query = snap.query; state.selectedId = snap.selectedId;
+  state.visibleCount = snap.visibleCount;
+  render();
+  requestAnimationFrame(() => window.scrollTo({ top: snap.scrollY }));
+}
+function goBack() {
+  if (!navStack.length) return false;
+  try { history.back(); } catch (e) { restoreNav(navStack.pop()); }
+  return true;
+}
+window.__wsftBack = function () {
+  if (navStack.length) { goBack(); return "handled"; }
+  if (state.selectedId) { state.selectedId = null; stopTimer(); render(); return "handled"; }
+  if (state.view !== "home" || state.cat !== "الكل") {
+    state.view = "home"; state.cat = "الكل"; render();
+    window.scrollTo({ top: 0 });
+    return "handled";
+  }
+  return "exit";
+};
+try { history.replaceState({ wsft: 0 }, ""); } catch (e) {}
+window.addEventListener("popstate", () => {
+  if (navStack.length) restoreNav(navStack.pop());
+});
 function notify(msg) {
   state.notice = msg; render();
   setTimeout(() => { state.notice = ""; render(); }, 2600);
@@ -132,6 +173,8 @@ function homeHtml() {
     <h2 class="display" style="font-size:27px;margin:28px 0 0">أقسام الموسوعة</h2>
     <div class="cats">${cats}</div>
     <div id="list-anchor">
+      ${state.cat !== "الكل"
+        ? '<button class="btn ghost" id="back-home" style="margin-top:18px">→ رجوع للرئيسية</button>' : ""}
       <div class="methods"><span class="lbl">🔥 طريقة الطبخ:</span>${methods}</div>
       <p class="status">${esc(state.cat === "الكل" ? "كل الوصفات" : state.cat)} — ${arNum(list.length)} وصفة${
         state.method !== "الكل" ? " • " + esc(state.method) : ""}${
@@ -327,6 +370,7 @@ function render() {
 }
 
 function openRecipe(id) {
+  pushNav();
   state.selectedId = id; state.servings = null;
   state.checkedIng = new Set(); state.checkedSteps = new Set();
   stopTimer(); state.timerRemaining = null;
@@ -341,6 +385,9 @@ function bind(selected) {
   document.querySelectorAll("[data-nav]").forEach((el) => {
     el.addEventListener("click", () => {
       const v = el.getAttribute("data-nav");
+      const targetView = v === "favorites" ? "home" : v;
+      const targetCat = v === "favorites" ? "المفضلة" : (v === "home" ? "الكل" : state.cat);
+      if (state.selectedId || state.view !== targetView || state.cat !== targetCat) pushNav();
       state.selectedId = null;
       if (v === "favorites") { state.view = "home"; state.cat = "المفضلة"; }
       else { state.view = v; if (v === "home") state.cat = "الكل"; }
@@ -355,7 +402,9 @@ function bind(selected) {
   });
   document.querySelectorAll("[data-cat]").forEach((el) => {
     el.addEventListener("click", () => {
-      state.cat = el.getAttribute("data-cat"); state.visibleCount = 60; render();
+      const c = el.getAttribute("data-cat");
+      if (c !== state.cat) pushNav();
+      state.cat = c; state.visibleCount = 60; render();
       const anchor = document.getElementById("list-anchor");
       if (anchor) anchor.scrollIntoView({ behavior: "smooth" });
     });
@@ -373,6 +422,13 @@ function bind(selected) {
       if (again) { again.focus(); again.setSelectionRange(pos, pos); }
     });
   }
+  const backHome = document.getElementById("back-home");
+  if (backHome) backHome.addEventListener("click", () => {
+    if (!goBack()) {
+      state.cat = "الكل"; state.visibleCount = 60; render();
+      window.scrollTo({ top: 0 });
+    }
+  });
   const showMore = document.getElementById("show-more");
   if (showMore) showMore.addEventListener("click", () => { state.visibleCount += 60; render(); });
   const reset = document.getElementById("reset-filters");
@@ -382,7 +438,9 @@ function bind(selected) {
 
   if (selected) {
     const back = document.getElementById("back");
-    if (back) back.addEventListener("click", () => { state.selectedId = null; stopTimer(); render(); });
+    if (back) back.addEventListener("click", () => {
+      if (!goBack()) { state.selectedId = null; stopTimer(); render(); }
+    });
     const servings = state.servings === null ? selected.servings : state.servings;
     const minus = document.getElementById("serv-minus");
     const plus = document.getElementById("serv-plus");
