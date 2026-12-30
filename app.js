@@ -11,7 +11,7 @@ const CAT_COLORS = {
 };
 
 const state = {
-  view: "home", query: "", cat: "الكل", method: "الكل", selectedId: null,
+  view: "home", query: "", searchQuery: "", cat: "الكل", method: "الكل", selectedId: null,
   favorites: load("wsft-favorites", []),
   custom: load("wsft-custom", []),
   shopping: load("wsft-shopping", []),
@@ -54,6 +54,7 @@ const navStack = [];
 function snapshot() {
   return {
     view: state.view, cat: state.cat, method: state.method, query: state.query,
+    searchQuery: state.searchQuery,
     selectedId: state.selectedId, visibleCount: state.visibleCount,
     scrollY: window.scrollY || 0
   };
@@ -65,7 +66,8 @@ function pushNav() {
 function restoreNav(snap) {
   stopTimer();
   state.view = snap.view; state.cat = snap.cat; state.method = snap.method;
-  state.query = snap.query; state.selectedId = snap.selectedId;
+  state.query = snap.query; state.searchQuery = snap.searchQuery || "";
+  state.selectedId = snap.selectedId;
   state.visibleCount = snap.visibleCount;
   render();
   requestAnimationFrame(() => window.scrollTo({ top: snap.scrollY }));
@@ -117,6 +119,33 @@ function filteredRecipes() {
     return q.split(/\s+/).every((w) => hay.includes(w));
   });
 }
+// بحث شاشة البحث المستقلة: يطابق الاسم والمكوّنات والقسم، مع مرادفات شائعة
+const SEARCH_SYNONYMS = {
+  "مطبوخ": ["مطبوخ", "شوربه"], "مطبوخه": ["مطبوخ", "شوربه"],
+  "قوانص": ["قوانص", "قانصه"], "قانصه": ["قانصه", "قوانص"],
+  "مجدره": ["مجدره"], "كشك": ["كشك"]
+};
+function searchRecipes() {
+  const q = normalize(state.searchQuery);
+  if (!q) return [];
+  const tokens = q.split(/\s+/).filter(Boolean);
+  const scored = [];
+  for (const r of allRecipes()) {
+    const name = normalize(r.name);
+    const hay = normalize([r.name, r.cat, r.method, r.desc].concat(r.ing).join(" "));
+    const matches = tokens.every((w) => {
+      const bare = w.replace(/^ال/, "");
+      const options = SEARCH_SYNONYMS[w] || SEARCH_SYNONYMS[bare] || [w, bare];
+      return options.some((o) => o && hay.includes(o));
+    });
+    if (!matches) continue;
+    let score = 0;
+    if (name.includes(q) || name.includes(q.replace(/^ال/, ""))) score += 10;
+    for (const w of tokens) if (name.includes(w) || name.includes(w.replace(/^ال/, ""))) score += 3;
+    scored.push({ r, score });
+  }
+  return scored.sort((a, b) => b.score - a.score).map((x) => x.r);
+}
 function catCount(c) {
   if (c === "الكل") return allRecipes().length;
   if (c === "المفضلة") return state.favorites.length;
@@ -166,9 +195,10 @@ function homeHtml() {
   </div></header>
   <div class="wrap">
     <div class="search"><span class="icon">🔍</span>
-      <input id="search" type="search" value="${esc(state.query)}"
-        placeholder="ابحث بالاسم أو المكوّن… مثال: مكدوس، قوانص، جبنة، زعتر"
-        aria-label="ابحث عن وصفة أو مكوّن">
+      <button id="open-search" class="search-open" type="button"
+        aria-label="افتح شاشة البحث عن وصفة أو مكوّن">
+        ابحث بالاسم أو المكوّن… مثال: مكدوس، قوانص، جبنة، زعتر
+      </button>
     </div>
     <h2 class="display" style="font-size:27px;margin:28px 0 0">أقسام الموسوعة</h2>
     <div class="cats">${cats}</div>
@@ -189,6 +219,39 @@ function homeHtml() {
       <button class="btn" data-nav="install">خطوات التثبيت بالتفصيل</button>
     </section>
   </div>`;
+}
+
+function searchHtml() {
+  const q = state.searchQuery.trim();
+  const list = searchRecipes();
+  const suggestions = ["قوانص", "كشك مطبوخ", "مجدرة", "مكدوس", "فلافل", "حمص", "كبة", "شنكليش"];
+  let body;
+  if (!q) {
+    body = `<p class="status">اكتب اسم أكلة أو مكوّن، والنتائج بتظهر هون فورًا.</p>
+      <div class="methods"><span class="lbl">جرّب:</span>${suggestions.map((s) =>
+        `<button class="chip" data-search-term="${esc(s)}">${esc(s)}</button>`).join("")}</div>`;
+  } else if (!list.length) {
+    body = `<div class="empty"><div style="font-size:40px">🔍</div>
+      <p><b>ما لقينا وصفة بـ«${esc(q)}»</b></p>
+      <p style="color:var(--dim)">جرّب كلمة أبسط أو اسم مكوّن، مثل: قوانص، كشك، مجدرة.</p>
+      <button class="btn" id="clear-search">مسح البحث</button></div>`;
+  } else {
+    body = `<p class="status">نتائج «${esc(q)}» — ${arNum(list.length)} وصفة</p>
+      <div class="grid">${list.slice(0, state.visibleCount).map(cardHtml).join("")}</div>` +
+      (list.length > state.visibleCount
+        ? `<button class="btn" id="show-more" style="width:100%;margin-top:20px">عرض المزيد من النتائج (${arNum(list.length - state.visibleCount)} وصفة باقية)</button>`
+        : "");
+  }
+  return `<main class="wrap" style="padding-top:22px;padding-bottom:24px">
+    <button class="btn ghost" id="search-back">→ رجوع</button>
+    <h1 class="display" style="font-size:34px;margin:16px 0 0">🔍 بحث الوصفات</h1>
+    <div class="search" style="margin-top:16px"><span class="icon">🔍</span>
+      <input id="search-input" type="search" value="${esc(state.searchQuery)}"
+        placeholder="ابحث بالاسم أو المكوّن… مثال: قوانص، كشك مطبوخ، مجدرة"
+        aria-label="ابحث عن وصفة أو مكوّن" autocomplete="off">
+    </div>
+    ${body}
+  </main>`;
 }
 
 function detailHtml(r) {
@@ -261,6 +324,7 @@ function detailHtml(r) {
       ${state.timerRemaining === 0 ? '<p style="color:var(--accent2);font-weight:800">خلص الوقت! شيّك على الطبخة.</p>' : ""}
     </section>
     ${r.custom ? '<button class="btn ghost" id="delete-custom" style="margin-top:22px;color:var(--accent2)">🗑 حذف وصفتي</button>' : ""}
+    <button class="wide" id="back-bottom" style="margin-top:26px">→ رجوع</button>
   </main>`;
 }
 
@@ -360,6 +424,7 @@ function render() {
     ? allRecipes().find((r) => r.id === state.selectedId) : null;
   let html;
   if (selected) html = detailHtml(selected);
+  else if (state.view === "search") html = searchHtml();
   else if (state.view === "shopping") html = shoppingHtml();
   else if (state.view === "add") html = addHtml();
   else if (state.view === "install") html = installHtml();
@@ -412,16 +477,42 @@ function bind(selected) {
   document.querySelectorAll("[data-method]").forEach((el) => {
     el.addEventListener("click", () => { state.method = el.getAttribute("data-method"); state.visibleCount = 60; render(); });
   });
-  const search = document.getElementById("search");
-  if (search) {
-    search.addEventListener("input", () => {
-      state.query = search.value; state.visibleCount = 60;
-      const pos = search.selectionStart;
+  const openSearch = document.getElementById("open-search");
+  if (openSearch) openSearch.addEventListener("click", () => {
+    pushNav();
+    state.view = "search"; state.visibleCount = 60;
+    render(); window.scrollTo({ top: 0 });
+    const input = document.getElementById("search-input");
+    if (input) input.focus();
+  });
+  const searchBack = document.getElementById("search-back");
+  if (searchBack) searchBack.addEventListener("click", () => {
+    if (!goBack()) { state.view = "home"; render(); window.scrollTo({ top: 0 }); }
+  });
+  const searchInput = document.getElementById("search-input");
+  if (searchInput) {
+    searchInput.addEventListener("input", () => {
+      state.searchQuery = searchInput.value; state.visibleCount = 60;
+      const pos = searchInput.selectionStart;
       render();
-      const again = document.getElementById("search");
+      const again = document.getElementById("search-input");
       if (again) { again.focus(); again.setSelectionRange(pos, pos); }
     });
   }
+  document.querySelectorAll("[data-search-term]").forEach((el) => {
+    el.addEventListener("click", () => {
+      state.searchQuery = el.getAttribute("data-search-term");
+      state.visibleCount = 60; render();
+      const input = document.getElementById("search-input");
+      if (input) input.focus();
+    });
+  });
+  const clearSearch = document.getElementById("clear-search");
+  if (clearSearch) clearSearch.addEventListener("click", () => {
+    state.searchQuery = ""; state.visibleCount = 60; render();
+    const input = document.getElementById("search-input");
+    if (input) input.focus();
+  });
   const backHome = document.getElementById("back-home");
   if (backHome) backHome.addEventListener("click", () => {
     if (!goBack()) {
@@ -437,9 +528,10 @@ function bind(selected) {
   });
 
   if (selected) {
-    const back = document.getElementById("back");
-    if (back) back.addEventListener("click", () => {
-      if (!goBack()) { state.selectedId = null; stopTimer(); render(); }
+    document.querySelectorAll("#back, #back-bottom").forEach((back) => {
+      back.addEventListener("click", () => {
+        if (!goBack()) { state.selectedId = null; stopTimer(); render(); }
+      });
     });
     const servings = state.servings === null ? selected.servings : state.servings;
     const minus = document.getElementById("serv-minus");

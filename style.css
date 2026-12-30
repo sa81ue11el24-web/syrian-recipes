@@ -124,3 +124,6 @@ nav.bottom button.active{color:var(--accent)}
 .add-row input{flex:1;padding:13px 16px;border-radius:16px;border:1px solid var(--border);
   background:var(--surface);outline:none}
 
+.search-open{width:100%;padding:16px 48px 16px 16px;border-radius:18px;border:1px solid var(--border);
+  background:var(--surface);font-size:17px;box-shadow:0 12px 28px rgba(0,0,0,.16);outline:none;
+  text-align:right;color:var(--dim)}
