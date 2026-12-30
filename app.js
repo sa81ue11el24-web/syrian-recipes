@@ -17,7 +17,7 @@ const state = {
   shopping: load("wsft-shopping", []),
   notice: "", servings: null, checkedIng: new Set(), checkedSteps: new Set(),
   timerMinutes: 10, timerRemaining: null, timerRunning: false, timerHandle: null,
-  installPrompt: null, installed: false
+  installPrompt: null, installed: false, visibleCount: 60
 };
 
 function load(key, fallback) {
@@ -109,7 +109,10 @@ function homeHtml() {
   const methods = METHODS.map((m) =>
     `<button class="chip ${state.method === m ? "active" : ""}" data-method="${esc(m)}">${esc(m)}</button>`).join("");
   const grid = list.length
-    ? `<div class="grid">${list.map(cardHtml).join("")}</div>`
+    ? `<div class="grid">${list.slice(0, state.visibleCount).map(cardHtml).join("")}</div>` +
+      (list.length > state.visibleCount
+        ? `<button class="btn" id="show-more" style="width:100%;margin-top:20px">عرض المزيد من الوصفات (${arNum(list.length - state.visibleCount)} وصفة باقية)</button>`
+        : "")
     : `<div class="empty"><div style="font-size:40px">📖</div>
          <p><b>ما لقينا وصفة بهالاسم</b></p>
          <p style="color:var(--dim)">جرّب كلمة أبسط أو مكوّناً، أو أضف وصفتك بنفسك من زر «أضف وصفة» تحت.</p>
@@ -352,27 +355,29 @@ function bind(selected) {
   });
   document.querySelectorAll("[data-cat]").forEach((el) => {
     el.addEventListener("click", () => {
-      state.cat = el.getAttribute("data-cat"); render();
+      state.cat = el.getAttribute("data-cat"); state.visibleCount = 60; render();
       const anchor = document.getElementById("list-anchor");
       if (anchor) anchor.scrollIntoView({ behavior: "smooth" });
     });
   });
   document.querySelectorAll("[data-method]").forEach((el) => {
-    el.addEventListener("click", () => { state.method = el.getAttribute("data-method"); render(); });
+    el.addEventListener("click", () => { state.method = el.getAttribute("data-method"); state.visibleCount = 60; render(); });
   });
   const search = document.getElementById("search");
   if (search) {
     search.addEventListener("input", () => {
-      state.query = search.value;
+      state.query = search.value; state.visibleCount = 60;
       const pos = search.selectionStart;
       render();
       const again = document.getElementById("search");
       if (again) { again.focus(); again.setSelectionRange(pos, pos); }
     });
   }
+  const showMore = document.getElementById("show-more");
+  if (showMore) showMore.addEventListener("click", () => { state.visibleCount += 60; render(); });
   const reset = document.getElementById("reset-filters");
   if (reset) reset.addEventListener("click", () => {
-    state.query = ""; state.cat = "الكل"; state.method = "الكل"; render();
+    state.query = ""; state.cat = "الكل"; state.method = "الكل"; state.visibleCount = 60; render();
   });
 
   if (selected) {

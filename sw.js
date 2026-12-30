@@ -1,6 +1,6 @@
 // وصفات سورية — Service Worker
 // يخزّن كل ملفات التطبيق عند أول تحميل فيعمل كاملاً دون إنترنت بعدها.
-const CACHE = "syrian-recipes-v1";
+const CACHE = "syrian-recipes-v2";
 const ASSETS = [
   "./",
   "./index.html",
