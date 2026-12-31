@@ -1,6 +1,6 @@
 {
-  "versionCode": 4,
-  "versionName": "1.3",
-  "downloadUrl": "https://muse.ai/files/1589487427575992/1932137938146259/vw5yzks8hudtddxad3ql1ack/mutabaa.apk",
-  "notes": "فحص تحديثات داخل التطبيق مع تنبيه عند وجود نسخة أحدث."
+  "versionCode": 5,
+  "versionName": "1.4",
+  "downloadUrl": "https://muse.ai/files/1589487427575992/1864782041086742/p78vybgsbt2bs4eya3exwfkt/mutabaa.apk",
+  "notes": "إصلاح توليد الدروس: التطبيق يجرّب عدة نماذج تلقائيًا حتى يجد النموذج المتاح لمفتاحك، مع زر اختبار مفتاح التوليد في الإعدادات."
 }
